@@ -153,9 +153,13 @@ const ctx       = canvas.getContext('2d');
 const nextCanvas = document.getElementById('nextCanvas');
 const nctx      = nextCanvas.getContext('2d');
 
+const LOCK_DELAY     = 500; // ms before a grounded piece locks
+const MAX_LOCK_RESETS = 15; // max move/rotate resets of the lock timer
+
 let board, current, next, score, level, lines, dropInterval;
 let lastTime, paused, gameRunning, animId, dropAccum;
 let lastActionWasRotation, lastKickIndex;
+let lockTimer = 0, lockResets = 0;
 let spinLabel = '', spinLabelTimer = 0;
 
 // ── board ────────────────────────────────────────────────────────────────────
@@ -230,6 +234,11 @@ function tryRotate(cw) {
       current.rotState = to;
       lastActionWasRotation = true;
       lastKickIndex = i;
+      // reset lock timer on successful rotation while grounded
+      if (lockTimer > 0 && lockResets < MAX_LOCK_RESETS) {
+        lockTimer = 0;
+        lockResets++;
+      }
       return true;
     }
   }
@@ -348,6 +357,9 @@ function lockPiece() {
   clearLines(spin);
   lastActionWasRotation = false;
   lastKickIndex = 0;
+  lockTimer  = 0;
+  lockResets = 0;
+  dropAccum  = 0;
   spawnNext();
 }
 
@@ -415,10 +427,15 @@ function draw() {
           ctx.fillStyle = 'rgba(255,255,255,0.08)';
           ctx.fillRect((current.x + c) * SZ + 1, (gy + r) * SZ + 1, SZ - 2, SZ - 2);
         }
-    // active piece
+    // active piece — dim toward lock, flash in final 150ms
+    if (lockTimer > 0) {
+      const progress = lockTimer / LOCK_DELAY;
+      ctx.globalAlpha = progress > 0.7 && Math.floor(lockTimer / 75) % 2 === 1 ? 0.35 : (1 - progress * 0.45);
+    }
     for (let r = 0; r < current.shape.length; r++)
       for (let c = 0; c < current.shape[r].length; c++)
         drawCell(ctx, current.x + c, current.y + r, current.shape[r][c], SZ);
+    ctx.globalAlpha = 1;
   }
 
   // spin / tetris label
@@ -466,6 +483,7 @@ function startGame() {
   dropInterval = 1000; dropAccum = 0;
   paused = false; gameRunning = true;
   lastActionWasRotation = false; lastKickIndex = 0;
+  lockTimer = 0; lockResets = 0;
   spinLabel = ''; spinLabelTimer = 0;
   updateUI();
   next = randomPiece();
@@ -484,16 +502,23 @@ function loop(ts) {
   lastTime = ts;
 
   if (!paused) {
-    dropAccum += dt;
-    if (dropAccum >= dropInterval) {
-      dropAccum = 0;
-      if (valid(current, 0, 1)) {
-        current.y++;
-        lastActionWasRotation = false; // gravity resets spin eligibility
-      } else {
+    const grounded = !valid(current, 0, 1);
+
+    if (grounded) {
+      lockTimer += dt;
+      if (lockTimer >= LOCK_DELAY || lockResets >= MAX_LOCK_RESETS) {
         lockPiece();
       }
+    } else {
+      lockTimer = 0; // piece lifted off ground, restart timer next landing
+      dropAccum += dt;
+      if (dropAccum >= dropInterval) {
+        dropAccum = 0;
+        current.y++;
+        lastActionWasRotation = false;
+      }
     }
+
     draw();
   }
   animId = requestAnimationFrame(loop);
@@ -509,11 +534,19 @@ document.addEventListener('keydown', e => {
   switch (e.key) {
     case 'ArrowLeft':
       e.preventDefault();
-      if (valid(current, -1, 0)) { current.x--; lastActionWasRotation = false; }
+      if (valid(current, -1, 0)) {
+        current.x--;
+        lastActionWasRotation = false;
+        if (lockTimer > 0 && lockResets < MAX_LOCK_RESETS) { lockTimer = 0; lockResets++; }
+      }
       break;
     case 'ArrowRight':
       e.preventDefault();
-      if (valid(current, 1, 0)) { current.x++; lastActionWasRotation = false; }
+      if (valid(current, 1, 0)) {
+        current.x++;
+        lastActionWasRotation = false;
+        if (lockTimer > 0 && lockResets < MAX_LOCK_RESETS) { lockTimer = 0; lockResets++; }
+      }
       break;
     case 'ArrowUp':
       e.preventDefault();
