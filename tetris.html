@@ -83,10 +83,10 @@
     </div>
     <div class="controls">
       <span>← →</span> 移動<br>
+      <span>↑</span> ハードドロップ<br>
       <span>↓</span> ソフトドロップ<br>
       <span>F</span> 右回転(CW)<br>
       <span>S</span> 左回転(CCW)<br>
-      <span>Space</span> ハードドロップ<br>
       <span>P</span> ポーズ
     </div>
   </div>
@@ -95,7 +95,7 @@
 <div id="overlay">
   <div id="dialog">
     <h2 id="dialogTitle">TETRIS</h2>
-    <p id="dialogSub">左右 で移動、F/S で回転、Space でハードドロップ</p>
+    <p id="dialogSub">左右 で移動、F/S で回転、↑ でハードドロップ</p>
     <div class="final-score" id="finalScore"></div>
     <button id="startBtn">スタート</button>
   </div>
@@ -515,6 +515,12 @@ document.addEventListener('keydown', e => {
       e.preventDefault();
       if (valid(current, 1, 0)) { current.x++; lastActionWasRotation = false; }
       break;
+    case 'ArrowUp':
+      e.preventDefault();
+      while (valid(current, 0, 1)) { current.y++; score += 2; }
+      updateUI();
+      lockPiece();
+      break;
     case 'ArrowDown':
       e.preventDefault();
       if (valid(current, 0, 1)) { current.y++; score++; updateUI(); lastActionWasRotation = false; }
@@ -524,12 +530,6 @@ document.addEventListener('keydown', e => {
       break;
     case 's': case 'S':
       tryRotate(false);  // CCW
-      break;
-    case ' ':
-      e.preventDefault();
-      while (valid(current, 0, 1)) { current.y++; score += 2; }
-      updateUI();
-      lockPiece();
       break;
   }
   draw();
