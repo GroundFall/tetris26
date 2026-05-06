@@ -2,111 +2,228 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <title>テトリス</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
     body {
       background: #1a1a2e;
       display: flex;
+      flex-direction: column;
       justify-content: center;
       align-items: center;
       min-height: 100vh;
       font-family: 'Courier New', monospace;
       color: #eee;
+      overflow: hidden;
     }
-    #wrapper { display: flex; gap: 24px; align-items: flex-start; }
-    canvas { border: 2px solid #444; display: block; }
-    #side { width: 140px; }
+
+    #wrapper {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      align-items: center;
+      width: 100%;
+      max-width: 100vw;
+      padding: 8px;
+    }
+
+    #gameContainer {
+      display: flex;
+      gap: 12px;
+      width: 100%;
+      justify-content: center;
+    }
+
+    canvas {
+      border: 2px solid #444;
+      display: block;
+      background: #0f0f23;
+    }
+
+    #side {
+      width: auto;
+      display: none;
+      min-width: 120px;
+    }
+
     .panel {
       background: #16213e;
       border: 1px solid #444;
       border-radius: 6px;
-      padding: 12px;
-      margin-bottom: 16px;
-    }
-    .panel h3 {
-      font-size: 11px;
-      color: #888;
-      letter-spacing: 2px;
-      text-transform: uppercase;
+      padding: 8px;
       margin-bottom: 8px;
+      font-size: 12px;
     }
-    .panel .value { font-size: 28px; font-weight: bold; color: #e94560; }
+
+    .panel h3 {
+      font-size: 10px;
+      color: #888;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .panel .value {
+      font-size: 20px;
+      font-weight: bold;
+      color: #e94560;
+    }
+
     #nextCanvas { display: block; margin: 0 auto; }
-    .controls { font-size: 11px; color: #666; line-height: 1.9; }
+
+    .controls { font-size: 10px; color: #666; line-height: 1.6; }
     .controls span { color: #aaa; }
+
+    /* タッチ操作パネル */
+    #touchPanel {
+      width: 100%;
+      background: #16213e;
+      border-top: 2px solid #444;
+      padding: 12px;
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .touch-btn {
+      min-width: 60px;
+      min-height: 60px;
+      padding: 12px;
+      background: #2a3a5e;
+      border: 2px solid #555;
+      border-radius: 8px;
+      color: #fff;
+      font-size: 24px;
+      font-weight: bold;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.05s;
+    }
+
+    .touch-btn:active {
+      background: #e94560;
+      border-color: #ff6a8a;
+      transform: scale(0.95);
+    }
+
+    .touch-btn.left-group { flex: 1; }
+    .touch-btn.center { flex: 2; }
+    .touch-btn.right-group { flex: 1; }
+
     #overlay {
       position: fixed; inset: 0;
       background: rgba(0,0,0,0.75);
       display: flex; justify-content: center; align-items: center;
       z-index: 10;
     }
+
     #overlay.hidden { display: none; }
+
     #dialog {
       background: #16213e;
       border: 2px solid #e94560;
       border-radius: 10px;
-      padding: 36px 48px;
+      padding: 24px;
       text-align: center;
+      max-width: 90%;
     }
-    #dialog h2 { font-size: 32px; color: #e94560; margin-bottom: 8px; }
-    #dialog p { color: #aaa; margin-bottom: 24px; font-size: 14px; }
-    #dialog .final-score { font-size: 22px; color: #fff; margin-bottom: 20px; }
+
+    #dialog h2 { font-size: 28px; color: #e94560; margin-bottom: 8px; }
+    #dialog p { color: #aaa; margin-bottom: 16px; font-size: 13px; }
+    #dialog .final-score { font-size: 20px; color: #fff; margin-bottom: 16px; }
+
     #dialog button {
       background: #e94560; color: #fff; border: none;
-      border-radius: 6px; padding: 10px 28px; font-size: 16px;
+      border-radius: 6px; padding: 12px 24px; font-size: 16px;
       cursor: pointer; font-family: inherit; transition: background 0.2s;
     }
-    #dialog button:hover { background: #c73652; }
+
+    #dialog button:active { background: #c73652; }
+
+    /* PC用の非タッチUI */
+    @media (min-width: 768px) {
+      body { min-height: 100vh; }
+      #wrapper { flex-direction: row; max-width: 100%; align-items: flex-start; justify-content: center; }
+      #gameContainer { flex-direction: row; gap: 12px; width: auto; align-items: flex-start; }
+      canvas { max-height: calc(100vh - 20px); }
+      #side { display: block; width: 140px; }
+      #touchPanel { display: none; }
+      .panel { margin-bottom: 16px; font-size: 11px; padding: 12px; }
+      .panel h3 { font-size: 11px; margin-bottom: 8px; }
+      .panel .value { font-size: 28px; }
+    }
   </style>
 </head>
 <body>
 
 <div id="wrapper">
-  <canvas id="board" width="300" height="600"></canvas>
-  <div id="side">
-    <div class="panel">
-      <h3>Score</h3>
-      <div class="value" id="scoreDisplay">0</div>
+  <div id="gameContainer">
+    <div>
+      <canvas id="board" width="300" height="600"></canvas>
     </div>
-    <div class="panel">
-      <h3>Level</h3>
-      <div class="value" id="levelDisplay">1</div>
+    <div id="side">
+      <div class="panel">
+        <h3>Score</h3>
+        <div class="value" id="scoreDisplay">0</div>
+      </div>
+      <div class="panel">
+        <h3>Level</h3>
+        <div class="value" id="levelDisplay">1</div>
+      </div>
+      <div class="panel">
+        <h3>Lines</h3>
+        <div class="value" id="linesDisplay">0</div>
+      </div>
+      <div class="panel">
+        <h3>Next</h3>
+        <canvas id="nextCanvas" width="120" height="120"></canvas>
+      </div>
+      <div class="controls">
+        <span>← →</span> 移動<br>
+        <span>↑</span> ハードドロップ<br>
+        <span>↓</span> ソフトドロップ<br>
+        <span>F</span> 右回転(CW)<br>
+        <span>S</span> 左回転(CCW)<br>
+        <span>P</span> ポーズ
+      </div>
     </div>
-    <div class="panel">
-      <h3>Lines</h3>
-      <div class="value" id="linesDisplay">0</div>
+  </div>
+
+  <!-- タッチ操作パネル（モバイル用） -->
+  <div id="touchPanel">
+    <div style="display: flex; gap: 4px; flex: 1;">
+      <button class="touch-btn left-group" id="btnLeft">←</button>
+      <button class="touch-btn left-group" id="btnRight">→</button>
     </div>
-    <div class="panel">
-      <h3>Next</h3>
-      <canvas id="nextCanvas" width="120" height="120"></canvas>
-    </div>
-    <div class="controls">
-      <span>← →</span> 移動<br>
-      <span>↑</span> ハードドロップ<br>
-      <span>↓</span> ソフトドロップ<br>
-      <span>F</span> 右回転(CW)<br>
-      <span>S</span> 左回転(CCW)<br>
-      <span>P</span> ポーズ
-    </div>
+    <button class="touch-btn center" id="btnDown">↓</button>
+    <button class="touch-btn right-group" id="btnRotate">↻</button>
   </div>
 </div>
 
 <div id="overlay">
   <div id="dialog">
     <h2 id="dialogTitle">TETRIS</h2>
-    <p id="dialogSub">左右 で移動、F/S で回転、↑ でハードドロップ</p>
+    <p id="dialogSub">左右 で移動、↻ で回転、↑ でハードドロップ</p>
     <div class="final-score" id="finalScore"></div>
     <button id="startBtn">スタート</button>
   </div>
 </div>
 
 <script>
-const COLS = 10, ROWS = 20, SZ = 30;
+const COLS = 10, ROWS = 20;
+let SZ = 30;
+
 const PIECE_COLORS = [null,'#00e5ff','#ffd600','#ce93d8','#69f0ae','#ff5252','#448aff','#ffab40'];
 const PIECE_NAMES  = [null,'I','O','T','S','Z','J','L'];
 
-// Spawn shapes (rotation state 0)
 const SHAPES = [
   [],
   [[1,1,1,1]],
@@ -118,29 +235,27 @@ const SHAPES = [
   [[0,0,7],[7,7,7]],
 ];
 
-// SRS wall kick tables — screen coordinates (y positive = downward)
-// JLSTZ CW: indexed by fromState (0..3)
+const LOCK_DELAY     = 500;
+const MAX_LOCK_RESETS = 15;
+
 const KICKS_JLSTZ_CW = [
   [[0,0],[-1,0],[-1,-1],[0,2],[-1,2]],
   [[0,0],[1,0],[1,1],[0,-2],[1,-2]],
   [[0,0],[1,0],[1,-1],[0,2],[1,2]],
   [[0,0],[-1,0],[-1,1],[0,-2],[-1,-2]],
 ];
-// JLSTZ CCW: indexed by fromState (0..3)
 const KICKS_JLSTZ_CCW = [
   [[0,0],[1,0],[1,-1],[0,2],[1,2]],
   [[0,0],[1,0],[1,1],[0,-2],[1,-2]],
   [[0,0],[-1,0],[-1,-1],[0,2],[-1,2]],
   [[0,0],[-1,0],[-1,1],[0,-2],[-1,-2]],
 ];
-// I piece CW: indexed by fromState
 const KICKS_I_CW = [
   [[0,0],[-2,0],[1,0],[-2,1],[1,-2]],
   [[0,0],[-1,0],[2,0],[-1,-2],[2,1]],
   [[0,0],[2,0],[-1,0],[2,-1],[-1,2]],
   [[0,0],[1,0],[-2,0],[1,2],[-2,-1]],
 ];
-// I piece CCW: indexed by fromState
 const KICKS_I_CCW = [
   [[0,0],[-1,0],[2,0],[-1,-2],[2,1]],
   [[0,0],[2,0],[-1,0],[2,-1],[-1,2]],
@@ -153,22 +268,41 @@ const ctx       = canvas.getContext('2d');
 const nextCanvas = document.getElementById('nextCanvas');
 const nctx      = nextCanvas.getContext('2d');
 
-const LOCK_DELAY     = 500; // ms before a grounded piece locks
-const MAX_LOCK_RESETS = 15; // max move/rotate resets of the lock timer
-
 let board, current, next, score, level, lines, dropInterval;
 let lastTime, paused, gameRunning, animId, dropAccum;
 let lastActionWasRotation, lastKickIndex;
 let lockTimer = 0, lockResets = 0;
 let spinLabel = '', spinLabelTimer = 0;
 
+// ── Canvas リサイズ ──────────────────────────────────────────────────────────
+
+function resizeCanvas() {
+  const maxWidth = window.innerWidth - 16;
+  const maxHeight = window.innerHeight * 0.65;
+  const aspectRatio = COLS / ROWS;
+
+  let canvasWidth = maxWidth;
+  let canvasHeight = canvasWidth / aspectRatio;
+
+  if (canvasHeight > maxHeight) {
+    canvasHeight = maxHeight;
+    canvasWidth = canvasHeight * aspectRatio;
+  }
+
+  SZ = Math.floor(canvasWidth / COLS);
+  canvas.width = SZ * COLS;
+  canvas.height = SZ * ROWS;
+}
+
+window.addEventListener('resize', resizeCanvas);
+window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 100));
+resizeCanvas();
+
 // ── board ────────────────────────────────────────────────────────────────────
 
 function newBoard() {
   return Array.from({length: ROWS}, () => new Array(COLS).fill(0));
 }
-
-// ── piece factory ────────────────────────────────────────────────────────────
 
 function randomPiece() {
   const id = Math.floor(Math.random() * 7) + 1;
@@ -209,7 +343,7 @@ function valid(piece, dx = 0, dy = 0, shape = piece.shape) {
   return true;
 }
 
-// ── SRS rotation with wall kicks ─────────────────────────────────────────────
+// ── SRS rotation ──────────────────────────────────────────────────────────────
 
 function tryRotate(cw) {
   const from = current.rotState;
@@ -234,7 +368,6 @@ function tryRotate(cw) {
       current.rotState = to;
       lastActionWasRotation = true;
       lastKickIndex = i;
-      // reset lock timer on successful rotation while grounded
       if (lockTimer > 0 && lockResets < MAX_LOCK_RESETS) {
         lockTimer = 0;
         lockResets++;
@@ -245,14 +378,13 @@ function tryRotate(cw) {
   return false;
 }
 
-// ── spin detection (called before placing) ────────────────────────────────────
+// ── spin detection ────────────────────────────────────────────────────────────
 
 function checkSpin() {
   if (!lastActionWasRotation) return null;
 
   const id = current.id;
 
-  // T-spin: 3-corner rule on the 3×3 bounding box
   if (id === 3) {
     const cx = current.x, cy = current.y;
     const corners = [
@@ -269,29 +401,21 @@ function checkSpin() {
     const total = occ.filter(Boolean).length;
 
     if (total >= 3) {
-      // Determine full vs mini via front-face corners
-      // Front = the direction the stem of the T points
-      // State 0: stem up → front corners [0,1] (top)
-      // State 1: stem right → front corners [1,3] (right)
-      // State 2: stem down → front corners [2,3] (bottom)
-      // State 3: stem left → front corners [0,2] (left)
       const frontIdx = [[0,1],[1,3],[2,3],[0,2]][current.rotState];
       const frontOcc = frontIdx.filter(i => occ[i]).length;
-      // Full T-spin: both front corners occupied, or kick test 5 was used
       if (frontOcc === 2 || lastKickIndex === 4) return 'tspin';
       return 'tspin-mini';
     }
     return null;
   }
 
-  // Other pieces: spin if a non-zero SRS kick was required (O piece excluded)
   if (id !== 2 && lastKickIndex > 0) {
     return PIECE_NAMES[id].toLowerCase() + '-spin';
   }
   return null;
 }
 
-// ── place & line clear ────────────────────────────────────────────────────────
+// ── place & clear ─────────────────────────────────────────────────────────────
 
 function place(piece) {
   for (let r = 0; r < piece.shape.length; r++)
@@ -324,7 +448,6 @@ function clearLines(spin) {
     spinLabel = cleared === 0 ? 'T-SPIN MINI' : `T-SPIN MINI ×${cleared}`;
     spinLabelTimer = 150;
   } else if (spin) {
-    // e.g. 's-spin', 'z-spin', 'i-spin', 'j-spin', 'l-spin'
     const base = [0, 100, 300, 500, 800];
     pts = Math.round((base[cleared] ?? 800) * 1.5) * level;
     if (cleared > 0) {
@@ -349,7 +472,7 @@ function clearLines(spin) {
   updateUI();
 }
 
-// ── lock ─────────────────────────────────────────────────────────────────────
+// ── lock ──────────────────────────────────────────────────────────────────────
 
 function lockPiece() {
   const spin = checkSpin();
@@ -363,7 +486,7 @@ function lockPiece() {
   spawnNext();
 }
 
-// ── spawning ──────────────────────────────────────────────────────────────────
+// ── spawn ─────────────────────────────────────────────────────────────────────
 
 function spawnNext() {
   current = next || randomPiece();
@@ -372,7 +495,7 @@ function spawnNext() {
   if (!valid(current)) gameOver();
 }
 
-// ── UI helpers ────────────────────────────────────────────────────────────────
+// ── UI ────────────────────────────────────────────────────────────────────────
 
 function updateUI() {
   document.getElementById('scoreDisplay').textContent = score;
@@ -403,7 +526,6 @@ function draw() {
   ctx.fillStyle = '#0f0f23';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // grid lines
   ctx.strokeStyle = '#1e1e3a';
   ctx.lineWidth = 0.5;
   for (let r = 0; r <= ROWS; r++) {
@@ -413,13 +535,11 @@ function draw() {
     ctx.beginPath(); ctx.moveTo(c * SZ, 0); ctx.lineTo(c * SZ, ROWS * SZ); ctx.stroke();
   }
 
-  // placed cells
   for (let r = 0; r < ROWS; r++)
     for (let c = 0; c < COLS; c++)
       drawCell(ctx, c, r, board[r][c], SZ);
 
   if (current) {
-    // ghost
     const gy = ghostY();
     for (let r = 0; r < current.shape.length; r++)
       for (let c = 0; c < current.shape[r].length; c++)
@@ -427,7 +547,7 @@ function draw() {
           ctx.fillStyle = 'rgba(255,255,255,0.08)';
           ctx.fillRect((current.x + c) * SZ + 1, (gy + r) * SZ + 1, SZ - 2, SZ - 2);
         }
-    // active piece — dim toward lock, flash in final 150ms
+
     if (lockTimer > 0) {
       const progress = lockTimer / LOCK_DELAY;
       ctx.globalAlpha = progress > 0.7 && Math.floor(lockTimer / 75) % 2 === 1 ? 0.35 : (1 - progress * 0.45);
@@ -438,7 +558,6 @@ function draw() {
     ctx.globalAlpha = 1;
   }
 
-  // spin / tetris label
   if (spinLabelTimer > 0) {
     const alpha = Math.min(1, spinLabelTimer / 40);
     ctx.save();
@@ -510,7 +629,7 @@ function loop(ts) {
         lockPiece();
       }
     } else {
-      lockTimer = 0; // piece lifted off ground, restart timer next landing
+      lockTimer = 0;
       dropAccum += dt;
       if (dropAccum >= dropInterval) {
         dropAccum = 0;
@@ -524,7 +643,7 @@ function loop(ts) {
   animId = requestAnimationFrame(loop);
 }
 
-// ── input ─────────────────────────────────────────────────────────────────────
+// ── input (keyboard) ──────────────────────────────────────────────────────────
 
 document.addEventListener('keydown', e => {
   if (!gameRunning) return;
@@ -559,14 +678,57 @@ document.addEventListener('keydown', e => {
       if (valid(current, 0, 1)) { current.y++; score++; updateUI(); lastActionWasRotation = false; }
       break;
     case 'f': case 'F':
-      tryRotate(true);   // CW
+      tryRotate(true);
       break;
     case 's': case 'S':
-      tryRotate(false);  // CCW
+      tryRotate(false);
       break;
   }
   draw();
 });
+
+// ── input (touch) ─────────────────────────────────────────────────────────────
+
+function setupTouchButtons() {
+  const btnLeft = document.getElementById('btnLeft');
+  const btnRight = document.getElementById('btnRight');
+  const btnDown = document.getElementById('btnDown');
+  const btnRotate = document.getElementById('btnRotate');
+
+  const handleMove = (dx) => {
+    if (!gameRunning || paused) return;
+    if (valid(current, dx, 0)) {
+      current.x += dx;
+      lastActionWasRotation = false;
+      if (lockTimer > 0 && lockResets < MAX_LOCK_RESETS) { lockTimer = 0; lockResets++; }
+      draw();
+    }
+  };
+
+  const handleSoftDrop = () => {
+    if (!gameRunning || paused) return;
+    if (valid(current, 0, 1)) {
+      current.y++;
+      score++;
+      updateUI();
+      lastActionWasRotation = false;
+      draw();
+    }
+  };
+
+  const handleRotate = () => {
+    if (!gameRunning || paused) return;
+    tryRotate(true); // CW rotation
+    draw();
+  };
+
+  btnLeft.addEventListener('touchstart', (e) => { e.preventDefault(); handleMove(-1); });
+  btnRight.addEventListener('touchstart', (e) => { e.preventDefault(); handleMove(1); });
+  btnDown.addEventListener('touchstart', (e) => { e.preventDefault(); handleSoftDrop(); });
+  btnRotate.addEventListener('touchstart', (e) => { e.preventDefault(); handleRotate(); });
+}
+
+setupTouchButtons();
 
 document.getElementById('startBtn').addEventListener('click', startGame);
 </script>
