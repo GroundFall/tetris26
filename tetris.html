@@ -722,9 +722,28 @@ function setupTouchButtons() {
     draw();
   };
 
+  let downRepeatTimer = null;
+  let downRepeatInterval = null;
+
+  const startDownRepeat = () => {
+    handleSoftDrop();
+    downRepeatTimer = setTimeout(() => {
+      downRepeatInterval = setInterval(handleSoftDrop, 80);
+    }, 200);
+  };
+
+  const stopDownRepeat = () => {
+    clearTimeout(downRepeatTimer);
+    clearInterval(downRepeatInterval);
+    downRepeatTimer = null;
+    downRepeatInterval = null;
+  };
+
   btnLeft.addEventListener('touchstart', (e) => { e.preventDefault(); handleMove(-1); });
   btnRight.addEventListener('touchstart', (e) => { e.preventDefault(); handleMove(1); });
-  btnDown.addEventListener('touchstart', (e) => { e.preventDefault(); handleSoftDrop(); });
+  btnDown.addEventListener('touchstart', (e) => { e.preventDefault(); startDownRepeat(); });
+  btnDown.addEventListener('touchend', (e) => { e.preventDefault(); stopDownRepeat(); });
+  btnDown.addEventListener('touchcancel', (e) => { e.preventDefault(); stopDownRepeat(); });
   btnRotate.addEventListener('touchstart', (e) => { e.preventDefault(); handleRotate(); });
 }
 
