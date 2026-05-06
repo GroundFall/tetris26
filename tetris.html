@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>テトリス</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #1a1a2e;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      font-family: 'Courier New', monospace;
+      color: #eee;
+    }
+    #wrapper { display: flex; gap: 24px; align-items: flex-start; }
+    canvas { border: 2px solid #444; display: block; }
+    #side { width: 140px; }
+    .panel {
+      background: #16213e;
+      border: 1px solid #444;
+      border-radius: 6px;
+      padding: 12px;
+      margin-bottom: 16px;
+    }
+    .panel h3 {
+      font-size: 11px;
+      color: #888;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+    .panel .value { font-size: 28px; font-weight: bold; color: #e94560; }
+    #nextCanvas { display: block; margin: 0 auto; }
+    .controls { font-size: 11px; color: #666; line-height: 1.9; }
+    .controls span { color: #aaa; }
+    #overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.75);
+      display: flex; justify-content: center; align-items: center;
+      z-index: 10;
+    }
+    #overlay.hidden { display: none; }
+    #dialog {
+      background: #16213e;
+      border: 2px solid #e94560;
+      border-radius: 10px;
+      padding: 36px 48px;
+      text-align: center;
+    }
+    #dialog h2 { font-size: 32px; color: #e94560; margin-bottom: 8px; }
+    #dialog p { color: #aaa; margin-bottom: 24px; font-size: 14px; }
+    #dialog .final-score { font-size: 22px; color: #fff; margin-bottom: 20px; }
+    #dialog button {
+      background: #e94560; color: #fff; border: none;
+      border-radius: 6px; padding: 10px 28px; font-size: 16px;
+      cursor: pointer; font-family: inherit; transition: background 0.2s;
+    }
+    #dialog button:hover { background: #c73652; }
+  </style>
+</head>
+<body>
+
+<div id="wrapper">
+  <canvas id="board" width="300" height="600"></canvas>
+  <div id="side">
+    <div class="panel">
+      <h3>Score</h3>
+      <div class="value" id="scoreDisplay">0</div>
+    </div>
+    <div class="panel">
+      <h3>Level</h3>
+      <div class="value" id="levelDisplay">1</div>
+    </div>
+    <div class="panel">
+      <h3>Lines</h3>
+      <div class="value" id="linesDisplay">0</div>
+    </div>
+    <div class="panel">
+      <h3>Next</h3>
+      <canvas id="nextCanvas" width="120" height="120"></canvas>
+    </div>
+    <div class="controls">
+      <span>← →</span> 移動<br>
+      <span>↓</span> ソフトドロップ<br>
+      <span>F</span> 右回転(CW)<br>
+      <span>S</span> 左回転(CCW)<br>
+      <span>Space</span> ハードドロップ<br>
+      <span>P</span> ポーズ
+    </div>
+  </div>
+</div>
+
+<div id="overlay">
+  <div id="dialog">
+    <h2 id="dialogTitle">TETRIS</h2>
+    <p id="dialogSub">F/S で回転、Space でハードドロップ</p>
+    <div class="final-score" id="finalScore"></div>
+    <button id="startBtn">スタート</button>
+  </div>
+</div>
+
+<script>
+const COLS = 10, ROWS = 20, SZ = 30;
+const PIECE_COLORS = [null,'#00e5ff','#ffd600','#ce93d8','#69f0ae','#ff5252','#448aff','#ffab40'];
+const PIECE_NAMES  = [null,'I','O','T','S','Z','J','L'];
+
+// Spawn shapes (rotation state 0)
+const SHAPES = [
+  [],
+  [[1,1,1,1]],
+  [[2,2],[2,2]],
+  [[0,3,0],[3,3,3]],
+  [[0,4,4],[4,4,0]],
+  [[5,5,0],[0,5,5]],
+  [[6,0,0],[6,6,6]],
+  [[0,0,7],[7,7,7]],
+];
+
+// SRS wall kick tables — screen coordinates (y positive = downward)
+// JLSTZ CW: indexed by fromState (0..3)
+const KICKS_JLSTZ_CW = [
+  [[0,0],[-1,0],[-1,-1],[0,2],[-1,2]],
+  [[0,0],[1,0],[1,1],[0,-2],[1,-2]],
+  [[0,0],[1,0],[1,-1],[0,2],[1,2]],
+  [[0,0],[-1,0],[-1,1],[0,-2],[-1,-2]],
+];
+// JLSTZ CCW: indexed by fromState (0..3)
+const KICKS_JLSTZ_CCW = [
+  [[0,0],[1,0],[1,-1],[0,2],[1,2]],
+  [[0,0],[1,0],[1,1],[0,-2],[1,-2]],
+  [[0,0],[-1,0],[-1,-1],[0,2],[-1,2]],
+  [[0,0],[-1,0],[-1,1],[0,-2],[-1,-2]],
+];
+// I piece CW: indexed by fromState
+const KICKS_I_CW = [
+  [[0,0],[-2,0],[1,0],[-2,1],[1,-2]],
+  [[0,0],[-1,0],[2,0],[-1,-2],[2,1]],
+  [[0,0],[2,0],[-1,0],[2,-1],[-1,2]],
+  [[0,0],[1,0],[-2,0],[1,2],[-2,-1]],
+];
+// I piece CCW: indexed by fromState
+const KICKS_I_CCW = [
+  [[0,0],[-1,0],[2,0],[-1,-2],[2,1]],
+  [[0,0],[2,0],[-1,0],[2,-1],[-1,2]],
+  [[0,0],[1,0],[-2,0],[1,2],[-2,-1]],
+  [[0,0],[-2,0],[1,0],[-2,1],[1,-2]],
+];
+
+const canvas    = document.getElementById('board');
+const ctx       = canvas.getContext('2d');
+const nextCanvas = document.getElementById('nextCanvas');
+const nctx      = nextCanvas.getContext('2d');
+
+let board, current, next, score, level, lines, dropInterval;
+let lastTime, paused, gameRunning, animId, dropAccum;
+let lastActionWasRotation, lastKickIndex;
+let spinLabel = '', spinLabelTimer = 0;
+
+// ── board ────────────────────────────────────────────────────────────────────
+
+function newBoard() {
+  return Array.from({length: ROWS}, () => new Array(COLS).fill(0));
+}
+
+// ── piece factory ────────────────────────────────────────────────────────────
+
+function randomPiece() {
+  const id = Math.floor(Math.random() * 7) + 1;
+  const shape = SHAPES[id].map(r => [...r]);
+  return { id, shape, x: Math.floor(COLS / 2) - Math.ceil(shape[0].length / 2), y: 0, rotState: 0 };
+}
+
+// ── rotation ─────────────────────────────────────────────────────────────────
+
+function rotateCW(shape) {
+  const rows = shape.length, cols = shape[0].length;
+  const out = Array.from({length: cols}, () => new Array(rows).fill(0));
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++)
+      out[c][rows - 1 - r] = shape[r][c];
+  return out;
+}
+
+function rotateCCW(shape) {
+  const rows = shape.length, cols = shape[0].length;
+  const out = Array.from({length: cols}, () => new Array(rows).fill(0));
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++)
+      out[cols - 1 - c][r] = shape[r][c];
+  return out;
+}
+
+// ── collision ────────────────────────────────────────────────────────────────
+
+function valid(piece, dx = 0, dy = 0, shape = piece.shape) {
+  for (let r = 0; r < shape.length; r++)
+    for (let c = 0; c < shape[r].length; c++)
+      if (shape[r][c]) {
+        const nx = piece.x + c + dx, ny = piece.y + r + dy;
+        if (nx < 0 || nx >= COLS || ny >= ROWS) return false;
+        if (ny >= 0 && board[ny][nx]) return false;
+      }
+  return true;
+}
+
+// ── SRS rotation with wall kicks ─────────────────────────────────────────────
+
+function tryRotate(cw) {
+  const from = current.rotState;
+  const to   = cw ? (from + 1) % 4 : (from + 3) % 4;
+  const newShape = cw ? rotateCW(current.shape) : rotateCCW(current.shape);
+
+  let kicks;
+  if (current.id === 2) {
+    kicks = [[0, 0]];
+  } else if (current.id === 1) {
+    kicks = cw ? KICKS_I_CW[from] : KICKS_I_CCW[from];
+  } else {
+    kicks = cw ? KICKS_JLSTZ_CW[from] : KICKS_JLSTZ_CCW[from];
+  }
+
+  for (let i = 0; i < kicks.length; i++) {
+    const [dx, dy] = kicks[i];
+    if (valid(current, dx, dy, newShape)) {
+      current.shape    = newShape;
+      current.x       += dx;
+      current.y       += dy;
+      current.rotState = to;
+      lastActionWasRotation = true;
+      lastKickIndex = i;
+      return true;
+    }
+  }
+  return false;
+}
+
+// ── spin detection (called before placing) ────────────────────────────────────
+
+function checkSpin() {
+  if (!lastActionWasRotation) return null;
+
+  const id = current.id;
+
+  // T-spin: 3-corner rule on the 3×3 bounding box
+  if (id === 3) {
+    const cx = current.x, cy = current.y;
+    const corners = [
+      [cx,     cy],
+      [cx + 2, cy],
+      [cx,     cy + 2],
+      [cx + 2, cy + 2],
+    ];
+    const occ = corners.map(([x, y]) => {
+      if (x < 0 || x >= COLS || y >= ROWS) return true;
+      if (y < 0) return false;
+      return board[y][x] !== 0;
+    });
+    const total = occ.filter(Boolean).length;
+
+    if (total >= 3) {
+      // Determine full vs mini via front-face corners
+      // Front = the direction the stem of the T points
+      // State 0: stem up → front corners [0,1] (top)
+      // State 1: stem right → front corners [1,3] (right)
+      // State 2: stem down → front corners [2,3] (bottom)
+      // State 3: stem left → front corners [0,2] (left)
+      const frontIdx = [[0,1],[1,3],[2,3],[0,2]][current.rotState];
+      const frontOcc = frontIdx.filter(i => occ[i]).length;
+      // Full T-spin: both front corners occupied, or kick test 5 was used
+      if (frontOcc === 2 || lastKickIndex === 4) return 'tspin';
+      return 'tspin-mini';
+    }
+    return null;
+  }
+
+  // Other pieces: spin if a non-zero SRS kick was required (O piece excluded)
+  if (id !== 2 && lastKickIndex > 0) {
+    return PIECE_NAMES[id].toLowerCase() + '-spin';
+  }
+  return null;
+}
+
+// ── place & line clear ────────────────────────────────────────────────────────
+
+function place(piece) {
+  for (let r = 0; r < piece.shape.length; r++)
+    for (let c = 0; c < piece.shape[r].length; c++)
+      if (piece.shape[r][c] && piece.y + r >= 0)
+        board[piece.y + r][piece.x + c] = piece.id;
+}
+
+function clearLines(spin) {
+  let cleared = 0;
+  for (let r = ROWS - 1; r >= 0; r--) {
+    if (board[r].every(v => v)) {
+      board.splice(r, 1);
+      board.unshift(new Array(COLS).fill(0));
+      cleared++;
+      r++;
+    }
+  }
+
+  let pts = 0;
+  if (spin === 'tspin') {
+    const tbl = [400, 800, 1200, 1600];
+    pts = (tbl[cleared] ?? 1600) * level;
+    const names = ['T-SPIN', 'T-SPIN SINGLE', 'T-SPIN DOUBLE', 'T-SPIN TRIPLE'];
+    spinLabel = names[cleared] ?? 'T-SPIN TRIPLE';
+    spinLabelTimer = 150;
+  } else if (spin === 'tspin-mini') {
+    const tbl = [100, 200, 400];
+    pts = (tbl[cleared] ?? 400) * level;
+    spinLabel = cleared === 0 ? 'T-SPIN MINI' : `T-SPIN MINI ×${cleared}`;
+    spinLabelTimer = 150;
+  } else if (spin) {
+    // e.g. 's-spin', 'z-spin', 'i-spin', 'j-spin', 'l-spin'
+    const base = [0, 100, 300, 500, 800];
+    pts = Math.round((base[cleared] ?? 800) * 1.5) * level;
+    if (cleared > 0) {
+      spinLabel = spin.replace('-spin', '-SPIN').toUpperCase();
+      spinLabelTimer = 150;
+    } else {
+      spinLabel = spin.replace('-spin', '-SPIN').toUpperCase();
+      spinLabelTimer = 100;
+    }
+  } else {
+    const base = [0, 100, 300, 500, 800];
+    pts = (base[cleared] ?? 800) * level;
+    if (cleared === 4) { spinLabel = 'TETRIS!'; spinLabelTimer = 150; }
+  }
+
+  score += pts;
+  if (cleared > 0) {
+    lines += cleared;
+    level = Math.floor(lines / 10) + 1;
+    dropInterval = Math.max(100, 1000 - (level - 1) * 90);
+  }
+  updateUI();
+}
+
+// ── lock ─────────────────────────────────────────────────────────────────────
+
+function lockPiece() {
+  const spin = checkSpin();
+  place(current);
+  clearLines(spin);
+  lastActionWasRotation = false;
+  lastKickIndex = 0;
+  spawnNext();
+}
+
+// ── spawning ──────────────────────────────────────────────────────────────────
+
+function spawnNext() {
+  current = next || randomPiece();
+  next    = randomPiece();
+  drawNext();
+  if (!valid(current)) gameOver();
+}
+
+// ── UI helpers ────────────────────────────────────────────────────────────────
+
+function updateUI() {
+  document.getElementById('scoreDisplay').textContent = score;
+  document.getElementById('levelDisplay').textContent = level;
+  document.getElementById('linesDisplay').textContent = lines;
+}
+
+// ── drawing ───────────────────────────────────────────────────────────────────
+
+function drawCell(context, x, y, id, sz) {
+  if (!id) return;
+  context.fillStyle = PIECE_COLORS[id];
+  context.fillRect(x * sz + 1, y * sz + 1, sz - 2, sz - 2);
+  context.fillStyle = 'rgba(255,255,255,0.25)';
+  context.fillRect(x * sz + 1, y * sz + 1, sz - 2, 4);
+  context.fillRect(x * sz + 1, y * sz + 1, 4, sz - 2);
+  context.fillStyle = 'rgba(0,0,0,0.2)';
+  context.fillRect(x * sz + 1, y * sz + sz - 5, sz - 2, 4);
+}
+
+function ghostY() {
+  let dy = 0;
+  while (valid(current, 0, dy + 1)) dy++;
+  return current.y + dy;
+}
+
+function draw() {
+  ctx.fillStyle = '#0f0f23';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // grid lines
+  ctx.strokeStyle = '#1e1e3a';
+  ctx.lineWidth = 0.5;
+  for (let r = 0; r <= ROWS; r++) {
+    ctx.beginPath(); ctx.moveTo(0, r * SZ); ctx.lineTo(COLS * SZ, r * SZ); ctx.stroke();
+  }
+  for (let c = 0; c <= COLS; c++) {
+    ctx.beginPath(); ctx.moveTo(c * SZ, 0); ctx.lineTo(c * SZ, ROWS * SZ); ctx.stroke();
+  }
+
+  // placed cells
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < COLS; c++)
+      drawCell(ctx, c, r, board[r][c], SZ);
+
+  if (current) {
+    // ghost
+    const gy = ghostY();
+    for (let r = 0; r < current.shape.length; r++)
+      for (let c = 0; c < current.shape[r].length; c++)
+        if (current.shape[r][c]) {
+          ctx.fillStyle = 'rgba(255,255,255,0.08)';
+          ctx.fillRect((current.x + c) * SZ + 1, (gy + r) * SZ + 1, SZ - 2, SZ - 2);
+        }
+    // active piece
+    for (let r = 0; r < current.shape.length; r++)
+      for (let c = 0; c < current.shape[r].length; c++)
+        drawCell(ctx, current.x + c, current.y + r, current.shape[r][c], SZ);
+  }
+
+  // spin / tetris label
+  if (spinLabelTimer > 0) {
+    const alpha = Math.min(1, spinLabelTimer / 40);
+    ctx.save();
+    ctx.font = 'bold 20px Courier New';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = 'rgba(255,140,0,0.9)';
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = `rgba(255,220,50,${alpha})`;
+    ctx.fillText(spinLabel, canvas.width / 2, canvas.height / 2 - 10);
+    ctx.restore();
+    spinLabelTimer--;
+  }
+}
+
+function drawNext() {
+  nctx.fillStyle = '#16213e';
+  nctx.fillRect(0, 0, 120, 120);
+  if (!next) return;
+  const sz   = 24;
+  const offX = Math.floor((5 - next.shape[0].length) / 2);
+  const offY = Math.floor((5 - next.shape.length)    / 2);
+  for (let r = 0; r < next.shape.length; r++)
+    for (let c = 0; c < next.shape[r].length; c++)
+      drawCell(nctx, offX + c, offY + r, next.shape[r][c], sz);
+}
+
+// ── game state ────────────────────────────────────────────────────────────────
+
+function gameOver() {
+  gameRunning = false;
+  cancelAnimationFrame(animId);
+  document.getElementById('dialogTitle').textContent = 'GAME OVER';
+  document.getElementById('dialogSub').textContent   = 'お疲れさまでした';
+  document.getElementById('finalScore').textContent  = 'スコア: ' + score;
+  document.getElementById('startBtn').textContent    = 'もう一度';
+  document.getElementById('overlay').classList.remove('hidden');
+}
+
+function startGame() {
+  board = newBoard();
+  score = 0; level = 1; lines = 0;
+  dropInterval = 1000; dropAccum = 0;
+  paused = false; gameRunning = true;
+  lastActionWasRotation = false; lastKickIndex = 0;
+  spinLabel = ''; spinLabelTimer = 0;
+  updateUI();
+  next = randomPiece();
+  spawnNext();
+  lastTime = 0;
+  document.getElementById('overlay').classList.add('hidden');
+  cancelAnimationFrame(animId);
+  animId = requestAnimationFrame(loop);
+}
+
+// ── game loop ─────────────────────────────────────────────────────────────────
+
+function loop(ts) {
+  if (!gameRunning) return;
+  const dt = ts - (lastTime || ts);
+  lastTime = ts;
+
+  if (!paused) {
+    dropAccum += dt;
+    if (dropAccum >= dropInterval) {
+      dropAccum = 0;
+      if (valid(current, 0, 1)) {
+        current.y++;
+        lastActionWasRotation = false; // gravity resets spin eligibility
+      } else {
+        lockPiece();
+      }
+    }
+    draw();
+  }
+  animId = requestAnimationFrame(loop);
+}
+
+// ── input ─────────────────────────────────────────────────────────────────────
+
+document.addEventListener('keydown', e => {
+  if (!gameRunning) return;
+  if (e.key === 'p' || e.key === 'P') { paused = !paused; return; }
+  if (paused) return;
+
+  switch (e.key) {
+    case 'ArrowLeft':
+      e.preventDefault();
+      if (valid(current, -1, 0)) { current.x--; lastActionWasRotation = false; }
+      break;
+    case 'ArrowRight':
+      e.preventDefault();
+      if (valid(current, 1, 0)) { current.x++; lastActionWasRotation = false; }
+      break;
+    case 'ArrowDown':
+      e.preventDefault();
+      if (valid(current, 0, 1)) { current.y++; score++; updateUI(); lastActionWasRotation = false; }
+      break;
+    case 'f': case 'F':
+      tryRotate(true);   // CW
+      break;
+    case 's': case 'S':
+      tryRotate(false);  // CCW
+      break;
+    case ' ':
+      e.preventDefault();
+      while (valid(current, 0, 1)) { current.y++; score += 2; }
+      updateUI();
+      lockPiece();
+      break;
+  }
+  draw();
+});
+
+document.getElementById('startBtn').addEventListener('click', startGame);
+</script>
+</body>
+</html>
