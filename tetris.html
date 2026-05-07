@@ -76,27 +76,54 @@
     .controls { font-size: 10px; color: #666; line-height: 1.6; }
     .controls span { color: #aaa; }
 
+    /* モバイル用 Next オーバーレイ */
+    #mobileNextOverlay {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      background: rgba(22, 33, 62, 0.88);
+      border: 1px solid #555;
+      border-radius: 6px;
+      padding: 4px 6px;
+      text-align: center;
+    }
+
+    .mobile-next-label {
+      font-size: 9px;
+      color: #888;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 2px;
+    }
+
+    #mobileNextCanvas { display: block; }
+
     /* タッチ操作パネル */
     #touchPanel {
       width: 100%;
       background: #16213e;
       border-top: 2px solid #444;
-      padding: 12px;
+      padding: 8px;
       display: flex;
-      gap: 8px;
-      justify-content: center;
-      align-items: center;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .touch-row {
+      display: flex;
+      gap: 6px;
+      width: 100%;
     }
 
     .touch-btn {
-      min-width: 60px;
-      min-height: 60px;
-      padding: 12px;
+      flex: 1;
+      min-height: 56px;
+      padding: 8px 4px;
       background: #2a3a5e;
       border: 2px solid #555;
       border-radius: 8px;
       color: #fff;
-      font-size: 24px;
+      font-size: 22px;
       font-weight: bold;
       cursor: pointer;
       user-select: none;
@@ -113,10 +140,6 @@
       border-color: #ff6a8a;
       transform: scale(0.95);
     }
-
-    .touch-btn.left-group { flex: 1; }
-    .touch-btn.center { flex: 2; }
-    .touch-btn.right-group { flex: 1; }
 
     #overlay {
       position: fixed; inset: 0;
@@ -156,6 +179,7 @@
       canvas { max-height: calc(100vh - 20px); }
       #side { display: block; width: 140px; }
       #touchPanel { display: none; }
+      #mobileNextOverlay { display: none; }
       .panel { margin-bottom: 16px; font-size: 11px; padding: 12px; }
       .panel h3 { font-size: 11px; margin-bottom: 8px; }
       .panel .value { font-size: 28px; }
@@ -166,8 +190,12 @@
 
 <div id="wrapper">
   <div id="gameContainer">
-    <div>
+    <div style="position: relative; display: inline-block;">
       <canvas id="board" width="300" height="600"></canvas>
+      <div id="mobileNextOverlay">
+        <div class="mobile-next-label">NEXT</div>
+        <canvas id="mobileNextCanvas" width="60" height="60"></canvas>
+      </div>
     </div>
     <div id="side">
       <div class="panel">
@@ -199,12 +227,16 @@
 
   <!-- タッチ操作パネル（モバイル用） -->
   <div id="touchPanel">
-    <div style="display: flex; gap: 4px; flex: 1;">
-      <button class="touch-btn left-group" id="btnLeft">←</button>
-      <button class="touch-btn left-group" id="btnRight">→</button>
+    <div class="touch-row">
+      <button class="touch-btn" id="btnLeft">←</button>
+      <button class="touch-btn" id="btnRight">→</button>
+      <button class="touch-btn" id="btnRotateCCW">↺</button>
+      <button class="touch-btn" id="btnRotateCW">↻</button>
     </div>
-    <button class="touch-btn center" id="btnDown">↓</button>
-    <button class="touch-btn right-group" id="btnRotate">↻</button>
+    <div class="touch-row">
+      <button class="touch-btn" id="btnDown">↓</button>
+      <button class="touch-btn" id="btnPause">⏸</button>
+    </div>
   </div>
 </div>
 
@@ -267,6 +299,8 @@ const canvas    = document.getElementById('board');
 const ctx       = canvas.getContext('2d');
 const nextCanvas = document.getElementById('nextCanvas');
 const nctx      = nextCanvas.getContext('2d');
+const mobileNextCanvas = document.getElementById('mobileNextCanvas');
+const mnctx     = mobileNextCanvas.getContext('2d');
 
 let board, current, next, score, level, lines, dropInterval;
 let lastTime, paused, gameRunning, animId, dropAccum;
@@ -573,15 +607,32 @@ function draw() {
 }
 
 function drawNext() {
+  // PC用サイドパネルのNextキャンバス
   nctx.fillStyle = '#16213e';
   nctx.fillRect(0, 0, 120, 120);
-  if (!next) return;
-  const sz   = 24;
-  const offX = Math.floor((5 - next.shape[0].length) / 2);
-  const offY = Math.floor((5 - next.shape.length)    / 2);
-  for (let r = 0; r < next.shape.length; r++)
-    for (let c = 0; c < next.shape[r].length; c++)
-      drawCell(nctx, offX + c, offY + r, next.shape[r][c], sz);
+  if (next) {
+    const sz   = 24;
+    const offX = Math.floor((5 - next.shape[0].length) / 2);
+    const offY = Math.floor((5 - next.shape.length)    / 2);
+    for (let r = 0; r < next.shape.length; r++)
+      for (let c = 0; c < next.shape[r].length; c++)
+        drawCell(nctx, offX + c, offY + r, next.shape[r][c], sz);
+  }
+
+  // モバイル用オーバーレイのNextキャンバス
+  const msz = 60;
+  mnctx.fillStyle = 'rgba(0,0,0,0)';
+  mnctx.clearRect(0, 0, msz, msz);
+  mnctx.fillStyle = '#0f0f23';
+  mnctx.fillRect(0, 0, msz, msz);
+  if (next) {
+    const cellSz = 12;
+    const offX = Math.floor((5 - next.shape[0].length) / 2);
+    const offY = Math.floor((5 - next.shape.length)    / 2);
+    for (let r = 0; r < next.shape.length; r++)
+      for (let c = 0; c < next.shape[r].length; c++)
+        drawCell(mnctx, offX + c, offY + r, next.shape[r][c], cellSz);
+  }
 }
 
 // ── game state ────────────────────────────────────────────────────────────────
@@ -690,10 +741,12 @@ document.addEventListener('keydown', e => {
 // ── input (touch) ─────────────────────────────────────────────────────────────
 
 function setupTouchButtons() {
-  const btnLeft = document.getElementById('btnLeft');
-  const btnRight = document.getElementById('btnRight');
-  const btnDown = document.getElementById('btnDown');
-  const btnRotate = document.getElementById('btnRotate');
+  const btnLeft      = document.getElementById('btnLeft');
+  const btnRight     = document.getElementById('btnRight');
+  const btnRotateCCW = document.getElementById('btnRotateCCW');
+  const btnRotateCW  = document.getElementById('btnRotateCW');
+  const btnDown      = document.getElementById('btnDown');
+  const btnPause     = document.getElementById('btnPause');
 
   const handleMove = (dx) => {
     if (!gameRunning || paused) return;
@@ -716,10 +769,21 @@ function setupTouchButtons() {
     }
   };
 
-  const handleRotate = () => {
+  const handleRotateCW = () => {
     if (!gameRunning || paused) return;
-    tryRotate(true); // CW rotation
+    tryRotate(true);
     draw();
+  };
+
+  const handleRotateCCW = () => {
+    if (!gameRunning || paused) return;
+    tryRotate(false);
+    draw();
+  };
+
+  const handlePause = () => {
+    if (!gameRunning) return;
+    paused = !paused;
   };
 
   let downRepeatTimer = null;
@@ -739,12 +803,14 @@ function setupTouchButtons() {
     downRepeatInterval = null;
   };
 
-  btnLeft.addEventListener('touchstart', (e) => { e.preventDefault(); handleMove(-1); });
-  btnRight.addEventListener('touchstart', (e) => { e.preventDefault(); handleMove(1); });
-  btnDown.addEventListener('touchstart', (e) => { e.preventDefault(); startDownRepeat(); });
-  btnDown.addEventListener('touchend', (e) => { e.preventDefault(); stopDownRepeat(); });
-  btnDown.addEventListener('touchcancel', (e) => { e.preventDefault(); stopDownRepeat(); });
-  btnRotate.addEventListener('touchstart', (e) => { e.preventDefault(); handleRotate(); });
+  btnLeft.addEventListener('touchstart',      (e) => { e.preventDefault(); handleMove(-1); });
+  btnRight.addEventListener('touchstart',     (e) => { e.preventDefault(); handleMove(1); });
+  btnRotateCCW.addEventListener('touchstart', (e) => { e.preventDefault(); handleRotateCCW(); });
+  btnRotateCW.addEventListener('touchstart',  (e) => { e.preventDefault(); handleRotateCW(); });
+  btnDown.addEventListener('touchstart',      (e) => { e.preventDefault(); startDownRepeat(); });
+  btnDown.addEventListener('touchend',        (e) => { e.preventDefault(); stopDownRepeat(); });
+  btnDown.addEventListener('touchcancel',     (e) => { e.preventDefault(); stopDownRepeat(); });
+  btnPause.addEventListener('touchstart',     (e) => { e.preventDefault(); handlePause(); });
 }
 
 setupTouchButtons();
