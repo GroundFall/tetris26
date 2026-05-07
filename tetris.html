@@ -82,11 +82,27 @@
       background: #16213e;
       border-top: 2px solid #444;
       padding: 12px;
-      display: flex;
+      display: grid;
+      grid-template-columns: 1fr 2fr 1fr;
+      grid-template-areas:
+        "lr pause rotate"
+        "down . .";
       gap: 8px;
-      justify-content: center;
-      align-items: center;
     }
+
+    #btnPause {
+      grid-area: pause;
+      font-size: 20px;
+    }
+
+    #btnLRGroup {
+      grid-area: lr;
+      display: flex;
+      gap: 4px;
+    }
+    #btnLRGroup .touch-btn { flex: 1; }
+    #btnRotate { grid-area: rotate; }
+    #btnDown   { grid-area: down; }
 
     .touch-btn {
       min-width: 60px;
@@ -113,10 +129,6 @@
       border-color: #ff6a8a;
       transform: scale(0.95);
     }
-
-    .touch-btn.left-group { flex: 1; }
-    .touch-btn.center { flex: 2; }
-    .touch-btn.right-group { flex: 1; }
 
     #overlay {
       position: fixed; inset: 0;
@@ -199,12 +211,13 @@
 
   <!-- タッチ操作パネル（モバイル用） -->
   <div id="touchPanel">
-    <div style="display: flex; gap: 4px; flex: 1;">
-      <button class="touch-btn left-group" id="btnLeft">←</button>
-      <button class="touch-btn left-group" id="btnRight">→</button>
+    <div id="btnLRGroup">
+      <button class="touch-btn" id="btnLeft">←</button>
+      <button class="touch-btn" id="btnRight">→</button>
     </div>
-    <button class="touch-btn center" id="btnDown">↓</button>
-    <button class="touch-btn right-group" id="btnRotate">↻</button>
+    <canvas id="mobileNextCanvas"></canvas>
+    <button class="touch-btn" id="btnRotate">↻</button>
+    <button class="touch-btn" id="btnDown">↓</button>
   </div>
 </div>
 
