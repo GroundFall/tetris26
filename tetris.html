@@ -307,6 +307,7 @@ let lastTime, paused, gameRunning, animId, dropAccum;
 let lastActionWasRotation, lastKickIndex;
 let lockTimer = 0, lockResets = 0;
 let spinLabel = '', spinLabelTimer = 0;
+let pieceBag = [];
 
 // ── Canvas リサイズ ──────────────────────────────────────────────────────────
 
@@ -339,7 +340,14 @@ function newBoard() {
 }
 
 function randomPiece() {
-  const id = Math.floor(Math.random() * 7) + 1;
+  if (pieceBag.length === 0) {
+    pieceBag = [1, 2, 3, 4, 5, 6, 7];
+    for (let i = pieceBag.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pieceBag[i], pieceBag[j]] = [pieceBag[j], pieceBag[i]];
+    }
+  }
+  const id = pieceBag.pop();
   const shape = SHAPES[id].map(r => [...r]);
   return { id, shape, x: Math.floor(COLS / 2) - Math.ceil(shape[0].length / 2), y: 0, rotState: 0 };
 }
@@ -655,6 +663,7 @@ function startGame() {
   lastActionWasRotation = false; lastKickIndex = 0;
   lockTimer = 0; lockResets = 0;
   spinLabel = ''; spinLabelTimer = 0;
+  pieceBag = [];
   updateUI();
   next = randomPiece();
   spawnNext();
